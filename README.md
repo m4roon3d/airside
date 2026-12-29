@@ -1,0 +1,77 @@
+# airside
+
+A flight radar, flight status tracker, fare scout and passenger companion that runs entirely in your browser. There's no backend: optional API keys are saved in your browser's local storage, and every tab works out of the box in **Demo Mode** with realistic data.
+
+**Live app:** https://m4roon3d.github.io/airside/
+
+| Tab | What it does |
+| --- | --- |
+| **Radar** | 3D globe (globe.gl) with great-circle arcs, or a 2D dark tactical map (d3-geo on canvas). Aircraft for the visible area, a telemetry card (callsign, altitude, ground speed, heading, vertical rate) and a jump to Status. Manual refresh or 30-second polling. |
+| **Status** | Search a flight number (`AI 505`, `6E 2134`, `BA 118`) and date for terminals, gates and scheduled versus estimated times. The **AI Delay Copilot** works out which passenger-rights rules apply (DGCA India, EU261, UK261, US DOT) and drafts a claim email, with Gemini or offline. Lookups are cached for 10 minutes. |
+| **Fare Scout** | One natural-language box (*"BLR to Tokyo in October, max 1 stop, under ₹65,000, no overnight layovers"*). Parsed by Gemini or a local parser, then live fares (SerpApi) or estimated trade-offs, with one-click Google Flights and Skyscanner links and a door-to-door time calculator. |
+| **Seat Planner** | 100% offline. Great-circle path, a window-seat sun advisor (left A or right F, for the sunrise or sunset or to avoid glare) from solar azimuth along the route, and a flight timer with origin and destination clocks. 105 built-in airports. |
+
+## Run it locally
+
+Needs Node 20 or newer.
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm test           # parser, sun maths, rules and callsign tests
+npm run build      # production build in dist/
+npm run preview    # serve the build at http://localhost:4173
+```
+
+## Deploy
+
+**GitHub Pages:** pushing to `main` runs `.github/workflows/pages.yml`, which tests, builds and publishes `dist/`. In the repo, set Settings → Pages → Source to **GitHub Actions** once. The build uses relative paths (`base: './'`), so it works from any sub-path.
+
+**Vercel:** import the repo, pick the **Vite** preset (build `npm run build`, output `dist`). No environment variables are needed.
+
+## API keys (all optional)
+
+Open the gear icon → **Settings · API keys**. Keys are kept in `localStorage` and only sent to the service they belong to.
+
+| Feature | Service | Works from the browser? | Without it |
+| --- | --- | --- | --- |
+| Live positions | [OpenSky Network](https://opensky-network.org/) (anonymous, or OAuth2 client ID and secret) | Anonymous REST calls are made directly. OpenSky's OAuth token server may refuse browser requests (CORS); airside then carries on anonymously. Anonymous access is 400 credits a day. | Falls back to ADSB.lol, then demo traffic |
+| Live positions | [ADSB.lol](https://api.adsb.lol/docs) (no key) | Direct call; searches up to 250 nm around the map centre | Demo traffic |
+| Flight status | [AeroDataBox on RapidAPI](https://rapidapi.com/aedbx-aedbx/api/aerodatabox) | Yes, over https with your RapidAPI key | Demo flights |
+| Flight status | [AviationStack](https://aviationstack.com/) | **Free plan is http-only**, which browsers block on https sites like GitHub Pages. Needs a paid plan. | Demo flights |
+| Live fares | [SerpApi](https://serpapi.com/) Google Flights engine | **No**: SerpApi doesn't send CORS headers. Deploy `proxy/serpapi-worker.js` (a 20-line Cloudflare Worker) and paste its URL as the Proxy URL, e.g. `https://airside-proxy.you.workers.dev/?url={url}` | Estimates plus Google Flights and Skyscanner links |
+| AI copilot | [Gemini API](https://aistudio.google.com/apikey) | Yes. Default model `gemini-flash-latest`, editable | Local parser and rule-based email templates |
+
+Never commit keys: airside has none in its code, and you shouldn't add any.
+
+## Demo Mode
+
+Each tab falls back on its own: the radar simulates about 600 flights worldwide (dense over India) moving along great circles, Status has hand-made flights that show each rule set (`AI 505` DGCA delay, `BA 118` UK261, `LH 754` EU261, `AI 101` DGCA and US DOT, `QP 1123` cancellation) and generates plausible ones for any other flight number, and Fare Scout estimates fares from distance, season and typical hub routings. The header badge says **DEMO MODE**, **ESTIMATES**, **LIVE** or **OFFLINE MATH** for the tab you're on.
+
+## Accuracy notes
+
+- The compensation rules are summaries to help draft a claim, not legal advice. Airlines don't owe EU261 or UK261 compensation for extraordinary circumstances, and DGCA has no cash payout for delays.
+- Fare estimates aren't prices. Use the deep links or live fares before booking.
+- Flight times in the Seat Planner are estimated from distance (editable). The sun maths uses the NOAA solar position algorithm along the great-circle path.
+
+## Project layout
+
+```
+src/
+  App.jsx                 shell, tabs, header badge, settings drawer
+  tabs/                   RadarTab, StatusTab, FareTab, SeatTab
+  components/             WorldMap2D (canvas + d3-geo), Globe3D (globe.gl), SettingsDrawer, ui
+  lib/
+    airports.js           105 airports with lat/lon/IATA/ICAO/time zone
+    airlines.js           IATA/ICAO codes, callsign → flight number
+    radar.js              OpenSky, ADSB.lol, demo traffic, dead reckoning
+    status.js             AeroDataBox, AviationStack, demo flights, 10-minute cache
+    rules.js              DGCA / EU261 / UK261 / US DOT assessment and email draft
+    fares.js              natural-language parser, estimates, deep links, SerpApi
+    sunplan.js, geo.js    great-circle and solar maths
+    gemini.js, storage.js BYOK Gemini calls, localStorage settings and cache
+public/sw.js              offline cache for the app shell
+proxy/serpapi-worker.js   optional CORS proxy for SerpApi
+```
+
+Map outlines come from [Natural Earth](https://www.naturalearthdata.com/) via `world-atlas`; no map tiles are loaded.

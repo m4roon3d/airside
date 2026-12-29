@@ -1,0 +1,2 @@
+{ "name": "airside", "short_name": "airside", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#0B0F19", "theme_color": "#0B0F19",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }] }
