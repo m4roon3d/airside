@@ -49,11 +49,13 @@ export default function OverheadView({ settings, onClose, onOpenStatus }) {
   const locate = () => {
     setErr(''); setPhase('locating');
     if (!navigator.geolocation) { setErr('This browser can\'t share your location.'); setPhase('error'); return; }
-    navigator.geolocation.getCurrentPosition(
-      (p) => { setUser({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, label: 'Your location' }); setPhase('ready'); },
-      (e) => { setErr(e.code === 1 ? 'Location is turned off for airside. Allow it in your browser or phone settings, or try the demo spot.' : 'Your location could not be found just now. Try again, or try the demo spot.'); setPhase('error'); },
-      { enableHighAccuracy: false, timeout: 20000, maximumAge: 120000 },
-    );
+    const ok = (p) => { setUser({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, label: 'Your location' }); setPhase('ready'); };
+    const fail = (e) => { setErr(e.code === 1 ? 'Location is turned off for airside. Allow it in your browser or phone settings, or try the demo spot.' : 'Your location could not be found just now. Try again, or try the demo spot.'); setPhase('error'); };
+    // A rough fix is enough for the sky; if none comes quickly (no network location), ask the GPS.
+    navigator.geolocation.getCurrentPosition(ok, (e) => {
+      if (e.code === 1) return fail(e);
+      navigator.geolocation.getCurrentPosition(ok, fail, { enableHighAccuracy: true, timeout: 25000, maximumAge: 300000 });
+    }, { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 });
   };
   const demoSpot = () => { setUser(BLR_DEMO); setPhase('ready'); setErr(''); };
 

@@ -61,7 +61,8 @@ adb shell pidof $P > out/still-running.txt || echo "not running" > out/still-run
 adb logcat -d | grep -iE "chromium|Capacitor|console|AndroidRuntime|FATAL|airside runner|BackgroundRunner|WM-" > out/logcat.txt || true
 echo "--- process"; cat out/still-running.txt
 echo "--- runner and errors"
-grep -iE "airside runner|BackgroundRunner|uncaught|FATAL|AndroidRuntime" out/logcat.txt | grep -v "Failed to load resource" | head -40
+adb logcat -d | grep -E "Background Runner|BackgroundRunner|Capacitor/Console|Capacitor/Plugin|Capacitor:|WM-" | grep -v "Failed to load resource" | tail -80
+grep -iE "airside runner|uncaught|FATAL|AndroidRuntime: [A-Z]" out/logcat.txt | grep -v "Failed to load resource" | head -40
 # Print small copies of the screenshots into the log, so they can be read without downloading artifacts.
 for f in out/*.png; do
   python3 -c "import sys;from PIL import Image;im=Image.open(sys.argv[1]).convert('RGB');im.thumbnail((540,1200));im.save(sys.argv[1]+'.jpg',quality=70)" "$f"

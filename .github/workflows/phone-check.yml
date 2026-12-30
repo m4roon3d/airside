@@ -3,6 +3,11 @@ name: Phone check
 # Installs the latest airside.apk on an Android emulator, opens each tab and saves screenshots.
 on:
   workflow_dispatch:
+    inputs:
+      debug:
+        description: Build a debug APK from this commit instead (logs the web view's console)
+        type: boolean
+        default: false
 
 jobs:
   emulator:
@@ -14,9 +19,26 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Download latest APK
+        if: ${{ !inputs.debug }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download --pattern airside.apk --dir .
+      - uses: actions/setup-node@v4
+        if: ${{ inputs.debug }}
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        if: ${{ inputs.debug }}
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build a debug APK
+        if: ${{ inputs.debug }}
+        run: |
+          npm ci && npm run build && npx cap sync android
+          (cd android && ./gradlew --no-daemon :app:assembleDebug)
+          cp android/app/build/outputs/apk/debug/app-debug.apk airside.apk
       - run: pip install --quiet pillow
       - uses: reactivecircus/android-emulator-runner@v2
         with:
