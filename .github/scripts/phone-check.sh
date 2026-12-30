@@ -10,6 +10,7 @@ adb shell pm grant $P android.permission.ACCESS_FINE_LOCATION || true
 adb shell pm grant $P android.permission.ACCESS_COARSE_LOCATION || true
 adb emu geo fix 77.62 13.05 || true
 adb logcat -c
+adb logcat -G 16M || true
 adb shell monkey -p $P -c android.intent.category.LAUNCHER 1
 sleep 25
 shot() { adb exec-out screencap -p > "out/$1.png"; }
@@ -21,8 +22,13 @@ nav() { tap "$1" 2245 "${2:-6}"; }  # bottom nav: Radar 108, Status 324, Airport
 shot 01-radar
 tap 240 487 3            # What's overhead?
 shot 02-overhead-ask
-tap 539 1029 12          # Use my location
+tap 539 1029 8           # Use my location
 shot 03-overhead
+sleep 15; shot 03b-overhead-later
+echo "--- after location: pid $(adb shell pidof $P)"
+adb logcat -d > out/logcat-location.txt
+grep -iE "$P|cr_|chromium|geoloc|ActivityManager: (Process|Killing|Force)|DEBUG|libc|WebView|Capacitor" out/logcat-location.txt | grep -viE "Failed to load resource|ActivityTaskManager: Displayed" | tail -60
+if ! adb shell pidof $P >/dev/null; then adb shell monkey -p $P -c android.intent.category.LAUNCHER 1; sleep 20; fi
 tap 995 372 3            # close
 nav 540 10; shot 04-airports
 tap 593 1065 3; shot 05-airports-arrivals
