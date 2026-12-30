@@ -63,7 +63,7 @@ jobs:
           fi
       - name: Build APK
         working-directory: android
-        run: ./gradlew --no-daemon assembleRelease
+        run: ./gradlew --no-daemon :app:assembleRelease  # only the app: a plugin library with a bundled .aar cannot be packed on its own
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}

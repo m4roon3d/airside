@@ -6,6 +6,7 @@ import { bearing, distanceKm, interpolate, norm180 } from './geo.js';
 import { cacheGet, cacheSet } from './storage.js';
 import { countCall } from './watchstore.js';
 import { MIN } from './watchcore.js';
+import { isNative } from './platform.js';
 
 export const regOf = (f) => (f.aircraft || '').split('·').map((x) => x.trim()).find((x) => /^[A-Z0-9]{1,2}-?[A-Z0-9]{2,5}$/.test(x) && /\d|-/.test(x)) || '';
 const modelOf = (f) => (f.aircraft || '').split('·')[0].trim();
@@ -125,7 +126,7 @@ export async function findInbound(settings, f, date) {
     cacheSet(ck, { leg }, 10 * MIN);
   }
   let pos = null;
-  try { pos = await adsbPosition(reg); } catch { note = 'Live position unavailable right now (ADSB.lol).'; }
+  try { pos = await adsbPosition(reg); } catch { note = isNative() ? 'Live position unavailable right now (ADSB.lol).' : 'The live position shows in the Android app: ADSB.lol doesn\'t answer web pages.'; }
   return { leg, pos, posSource: pos ? 'ADSB.lol' : null, reg, cachedAt: hit?.at || Date.now(), note };
 }
 export const airlineColor = (label) => airlineByIata((label || '').split(' ')[0])?.color;
