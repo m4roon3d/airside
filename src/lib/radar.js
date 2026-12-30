@@ -76,7 +76,7 @@ async function openskyAuth(settings) {
   if (openskyToken && openskyToken.exp > Date.now() + 30000) return openskyToken.v;
   const res = await fetch('https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token', {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'client_credentials', client_id: settings.openskyId, client_secret: settings.openskySecret }),
+    body: new URLSearchParams({ grant_type: 'client_credentials', client_id: settings.openskyId, client_secret: settings.openskySecret }).toString(),
   });
   if (!res.ok) throw new Error(`OpenSky sign-in failed (${res.status})`);
   const j = await res.json();

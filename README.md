@@ -29,9 +29,25 @@ npm run preview    # serve the build at http://localhost:4173
 
 **Vercel:** import the repo, pick the **Vite** preset (build `npm run build`, output `dist`). No environment variables are needed.
 
+## Android app
+
+`.github/workflows/android.yml` wraps the same build in a [Capacitor](https://capacitorjs.com/) Android app on every push to `main` and publishes `airside.apk` as a GitHub release (Releases → latest). Each build installs over the previous one.
+
+The app does more than the website: Capacitor sends requests through the phone's own network stack, so **SerpApi works without a proxy**, OpenSky sign-in works, and **AviationStack's free (http) plan works** (cleartext is allowed for that one host only).
+
+Build it yourself (Node 24, JDK 21, Android SDK):
+
+```bash
+npm install && npm run build
+npx cap sync android
+cd android && ./gradlew assembleRelease   # or open the android/ folder in Android Studio
+```
+
+Signing: by default the workflow keeps a signing key in the Actions cache. GitHub drops caches unused for 7 days, after which the next build would need a fresh install. To pin the key, add the repo secrets `ANDROID_KEYSTORE_BASE64` (a base64 `.jks` with alias `airside`) and `ANDROID_KEYSTORE_PASSWORD`.
+
 ## API keys (all optional)
 
-Open the gear icon → **Settings · API keys**. Keys are kept in `localStorage` and only sent to the service they belong to.
+Open the gear icon → **Settings · API keys**. Each section has a **How to get this key** guide with the free plan's limits. Keys are kept in `localStorage` and only sent to the service they belong to.
 
 | Feature | Service | Works from the browser? | Without it |
 | --- | --- | --- | --- |

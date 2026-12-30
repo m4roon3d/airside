@@ -1,4 +1,4 @@
-import React, { useEffect, useState, lazy, Suspense } from 'react';
+import React, { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { Radar, PlaneTakeoff, Ticket, Sun, Settings } from 'lucide-react';
 import { Logo } from './components/ui.jsx';
 import SettingsDrawer from './components/SettingsDrawer.jsx';
@@ -32,6 +32,18 @@ export default function App() {
   const now = useClock();
 
   const setSettings = (s) => { setSettingsState(s); saveSettings(s); };
+  // Android back button: close Settings, then go back to Radar, then leave the app.
+  const nav = useRef({}); nav.current = { tab, drawer };
+  useEffect(() => {
+    if (!window.Capacitor?.isNativePlatform?.()) return;
+    let handle;
+    import('@capacitor/app').then(({ App: CapApp }) => CapApp.addListener('backButton', () => {
+      if (nav.current.drawer) setDrawer(false);
+      else if (nav.current.tab !== 'radar') setTab('radar');
+      else CapApp.exitApp();
+    })).then((h) => { handle = h; }).catch(() => {});
+    return () => { handle?.remove?.(); };
+  }, []);
   useEffect(() => { history.replaceState(null, '', `#${tab}`); }, [tab]);
   useEffect(() => { const f = () => { const h = location.hash.slice(1); if (TABS.some((t) => t.id === h)) setTab(h); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
 

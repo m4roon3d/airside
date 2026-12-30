@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AviationStack's free plan only serves plain http. Allow that one host; everything else stays https-only. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">api.aviationstack.com</domain>
+    </domain-config>
+</network-security-config>

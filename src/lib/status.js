@@ -2,6 +2,7 @@ import { BY_IATA, AIRPORTS } from './airports.js';
 import { airlineByIata, parseFlightNo } from './airlines.js';
 import { distanceKm, zonedToDate } from './geo.js';
 import { cacheGet, cacheSet } from './storage.js';
+import { isNative } from './platform.js';
 
 const TTL = 10 * 60 * 1000;
 
@@ -105,7 +106,8 @@ async function aerodatabox(key, fn, date) {
 
 async function aviationstack(key, fn, date) {
   // The free plan is http-only, which browsers block on https pages. Try https and explain if it fails.
-  const url = `https://api.aviationstack.com/v1/flights?access_key=${encodeURIComponent(key)}&flight_iata=${encodeURIComponent(fn.iata + fn.number)}`;
+  // In the Android app plain http is allowed for this one host, so the free plan works there.
+  const url = `${isNative() ? 'http' : 'https'}://api.aviationstack.com/v1/flights?access_key=${encodeURIComponent(key)}&flight_iata=${encodeURIComponent(fn.iata + fn.number)}`;
   let res;
   try { res = await fetch(url); } catch { throw new Error('AviationStack could not be reached over https. Its free plan only allows http, which browsers block here. Use AeroDataBox or a paid AviationStack plan.'); }
   const data = await res.json();

@@ -1,0 +1,78 @@
+name: Android app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      HAS_SECRET: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx cap sync android
+
+      # Signing key: the ANDROID_KEYSTORE_BASE64 + ANDROID_KEYSTORE_PASSWORD secrets if you add them,
+      # otherwise a key kept in the Actions cache (so updates install over the last build).
+      - name: Restore cached signing key
+        if: ${{ env.HAS_SECRET != 'true' }}
+        uses: actions/cache@v4
+        with:
+          path: ~/airside-keystore
+          key: airside-keystore-v1
+      - name: Prepare signing key
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p ~/airside-keystore
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > ~/airside-keystore/release.jks
+            echo "AIRSIDE_KEYSTORE=$HOME/airside-keystore/release.jks" >> $GITHUB_ENV
+            echo "AIRSIDE_KEYSTORE_PASSWORD=$KS_PASS" >> $GITHUB_ENV
+          else
+            if [ ! -f ~/airside-keystore/ci.jks ]; then
+              keytool -genkeypair -v -keystore ~/airside-keystore/ci.jks -alias airside -keyalg RSA -keysize 2048 -validity 10000 \
+                -storepass airside-ci -keypass airside-ci -dname "CN=airside, O=m4roon3d"
+            fi
+            echo "AIRSIDE_KEYSTORE=$HOME/airside-keystore/ci.jks" >> $GITHUB_ENV
+            echo "AIRSIDE_KEYSTORE_PASSWORD=airside-ci" >> $GITHUB_ENV
+          fi
+      - name: Build APK
+        working-directory: android
+        run: ./gradlew --no-daemon assembleRelease
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          cp "$APK" airside.apk
+          TAG="android-v1.0.${VERSION_CODE}"
+          gh release create "$TAG" airside.apk --title "airside for Android 1.0.${VERSION_CODE}" \
+            --notes "Install airside.apk on your phone. It updates over earlier builds. Built from ${GITHUB_SHA::7}." --latest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: airside-apk
+          path: airside.apk

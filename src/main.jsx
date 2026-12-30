@@ -5,6 +5,7 @@ import './index.css';
 
 createRoot(document.getElementById('root')).render(<App />);
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+const native = !!window.Capacitor?.isNativePlatform?.();
+if ('serviceWorker' in navigator && import.meta.env.PROD && !native) {
   addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 }

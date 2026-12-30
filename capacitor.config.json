@@ -1,0 +1,10 @@
+{
+  "appId": "io.github.m4roon3d.airside",
+  "appName": "airside",
+  "webDir": "dist",
+  "backgroundColor": "#0B0F19",
+  "android": { "backgroundColor": "#0B0F19" },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}
