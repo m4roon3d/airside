@@ -16,7 +16,17 @@ sleep 25
 shot() { adb exec-out screencap -p > "out/$1.png"; }
 # The radar redraws every second, so uiautomator never sees an idle screen. Taps use fixed
 # positions instead, measured on a 411x841 CSS viewport (pixel_6 at 2.625x, header ends at y=280 px).
-tap() { adb shell input tap "$1" "$2"; sleep "${3:-5}"; }
+DIED=0
+alive() {  # if airside is gone, print why once and start it again
+  if adb shell pidof $P >/dev/null; then return; fi
+  echo "--- airside not running after: $1"
+  if [ $DIED = 0 ]; then
+    adb logcat -d | grep -E "ActivityManager: (Killing|Process|Force|Start proc)|AndroidRuntime|FATAL|DEBUG  |died|$P|Capacitor/Console" | grep -v "Handling local" | tail -60
+    DIED=1
+  fi
+  adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 20
+}
+tap() { adb shell input tap "$1" "$2"; sleep "${3:-5}"; alive "tap $1 $2"; }
 nav() { tap "$1" 2245 "${2:-6}"; }  # bottom nav: Radar 108, Status 324, Airports 540, Fares 756, Seat 972
 
 shot 01-radar
@@ -31,7 +41,7 @@ grep -iE "$P|cr_|chromium|geoloc|ActivityManager: (Process|Killing|Force)|DEBUG|
 if ! adb shell pidof $P >/dev/null; then adb shell monkey -p $P -c android.intent.category.LAUNCHER 1; sleep 20; fi
 tap 995 372 3            # close
 nav 540 10; shot 04-airports
-tap 593 1065 3; shot 05-airports-arrivals
+tap 576 1180 3; shot 05-airports-arrivals   # live board: the METAR line pushes the tabs down
 nav 324 8
 tap 442 648 8            # 6E 2134 chip
 shot 06-status
