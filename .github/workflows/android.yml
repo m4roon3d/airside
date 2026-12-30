@@ -31,8 +31,8 @@ jobs:
           java-version: 21
           cache: gradle
       - run: npm ci
-      - run: npm test
       - run: npm run build
+      - run: npm test
       - run: npx cap sync android
 
       # Signing key: the ANDROID_KEYSTORE_BASE64 + ANDROID_KEYSTORE_PASSWORD secrets if you add them,
@@ -70,8 +70,8 @@ jobs:
         run: |
           APK=android/app/build/outputs/apk/release/app-release.apk
           cp "$APK" airside.apk
-          TAG="android-v1.0.${VERSION_CODE}"
-          gh release create "$TAG" airside.apk --title "airside for Android 1.0.${VERSION_CODE}" \
+          TAG="android-v1.1.${VERSION_CODE}"
+          gh release create "$TAG" airside.apk --title "airside for Android 1.1.${VERSION_CODE}" \
             --notes "Install airside.apk on your phone. It updates over earlier builds. Built from ${GITHUB_SHA::7}." --latest
       - uses: actions/upload-artifact@v4
         with:

@@ -1,7 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Sparkles, ExternalLink, Search, Info } from 'lucide-react';
+import { Sparkles, ExternalLink, Search, Info, Bell, BellRing, RefreshCw, Trash2, TrendingDown, TrendingUp } from 'lucide-react';
+import { useWatchState } from '../lib/watchstore.js';
+import { watchRoute, unwatch, watchKey, checkWatch, setWatchFreq } from '../lib/alerts.js';
+import { usedThisMonth, LIMITS, SERP_RESERVE, FARE_FREQ } from '../lib/watchcore.js';
+import { notifPermission, requestNotif } from '../lib/notify.js';
 import { Spinner } from '../components/ui.jsx';
-import { parseQuery, estimate, applyFilters, deepLinks, serpFares, whenLabel, fmtMoney } from '../lib/fares.js';
+import { parseQuery, estimate, applyFilters, deepLinks, serpFares, whenLabel, fmtMoney, canLiveFares } from '../lib/fares.js';
 import { airlineByIata } from '../lib/airlines.js';
 import { BY_IATA } from '../lib/airports.js';
 import { fmtDur } from '../lib/geo.js';
@@ -31,7 +35,7 @@ export default function FareTab({ settings, onOpenSettings }) {
     if (!p.origin || !p.dest) { setQ(p); setOpts([]); setErr('I couldn\'t find both a departure and a destination. Try "BLR to Tokyo in October".'); setBusy(false); return; }
     setQ(p);
     let list = null;
-    if (settings.serpapiKey) {
+    if (canLiveFares(settings)) {
       try { list = await serpFares(settings, p); setLive(true); } catch (e) { setNote((n) => `${n ? n + ' ' : ''}Live fares failed: ${e.message} Showing estimates instead.`); }
     }
     if (!list) { list = estimate(p); setLive(false); }
@@ -69,6 +73,7 @@ export default function FareTab({ settings, onOpenSettings }) {
             <span className="chip">Read by {q.by === 'gemini' ? 'Gemini' : 'airside'}</span>
           </div>
         )}
+        {q?.origin && q?.dest && <WatchBar q={q} opts={opts} live={live} settings={settings} busy={busy} />}
         {err && <div className="err my-3">{err}</div>}
         {note && <div className="note my-3">{note} {/proxy|CORS/i.test(note) && <button className="underline" onClick={onOpenSettings}>Settings</button>}</div>}
 
@@ -86,9 +91,13 @@ export default function FareTab({ settings, onOpenSettings }) {
                 </div>
               )}
             </div>
-            <DoorToDoor opts={opts.filter((o) => !o.filteredOut).slice(0, 3)} intl={intl} dest={q.dest.label} />
+            <div className="flex flex-col gap-4 min-w-0">
+              <WatchList settings={settings} />
+              <DoorToDoor opts={opts.filter((o) => !o.filteredOut).slice(0, 3)} intl={intl} dest={q.dest.label} />
+            </div>
           </div>
         )}
+        {!(q?.origin && q?.dest) && <div className="mt-4 max-w-[520px]"><WatchList settings={settings} /></div>}
       </div>
     </div>
   );
@@ -158,6 +167,86 @@ function DoorToDoor({ opts, intl, dest }) {
         <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10.5px] text-tx2">{SEG.map(([n, c]) => <span key={n} className="flex items-center gap-1.5"><i className="w-2 h-2 rounded-sm inline-block" style={{ background: c }} />{n}</span>)}</div>
         {rows.length > 1 && <p className="text-xs text-tx2">Door to door to {dest}, the quickest option saves {fmtDur(Math.max(...rows.map((r) => r.total)) - Math.min(...rows.map((r) => r.total)))} over the slowest.</p>}
       </div>
+    </div>
+  );
+}
+
+const MONTH = () => new Date().toLocaleDateString('en-GB', { month: 'long' });
+function WatchBar({ q, opts, live, settings, busy }) {
+  const st = useWatchState();
+  const id = watchKey(q);
+  const on = st.watches.some((w) => w.id === id);
+  const used = usedThisMonth(st.usage, 'serpapi', Date.now());
+  const [msg, setMsg] = useState('');
+  const toggle = async () => {
+    if (on) { unwatch(id); setMsg(''); return; }
+    watchRoute(settings, q, opts, live);
+    let p = await notifPermission();
+    if (p === 'prompt') p = await requestNotif();
+    setMsg(p === 'denied' ? 'Notifications are blocked, so drops show inside airside only.' : live ? 'Checked once a day, one SerpApi search each time.' : 'Demo watch: estimated prices move every couple of minutes so you can see an alert.');
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mb-3.5">
+      <button className={`btn ${on ? 'border-cyan/50 text-cyan bg-cyan/[.06]' : ''}`} onClick={toggle} disabled={busy || !opts.length} aria-pressed={on}>
+        {on ? <BellRing size={15} /> : <Bell size={15} />}{on ? 'Watching this route' : 'Watch for price drops'}
+      </button>
+      {settings.serpapiKey && <BudgetMeter used={used} />}
+      {msg && <span className="text-[12px] text-tx3 w-full sm:w-auto">{msg}</span>}
+    </div>
+  );
+}
+
+function BudgetMeter({ used }) {
+  const pct = Math.min(100, (used / LIMITS.serpapi) * 100);
+  return (
+    <div className="flex items-center gap-2 font-mono text-[11.5px] text-tx2" title={`Automatic checks stop at ${LIMITS.serpapi - SERP_RESERVE}, keeping ${SERP_RESERVE} for your own searches.`}>
+      <span className="w-24 h-1.5 rounded bg-line2 overflow-hidden relative"><i className={`absolute inset-y-0 left-0 ${pct > 80 ? 'bg-coral' : pct > 60 ? 'bg-amber' : 'bg-cyan'}`} style={{ width: `${pct}%` }} /><i className="absolute inset-y-0 w-px bg-tx3" style={{ left: `${((LIMITS.serpapi - SERP_RESERVE) / LIMITS.serpapi) * 100}%` }} /></span>
+      SerpApi {used} of {LIMITS.serpapi} searches used in {MONTH()}
+    </div>
+  );
+}
+
+function Spark({ pts }) {
+  if (pts.length < 2) return <span className="w-[84px]" />;
+  const ys = pts.map((p) => p.price), lo = Math.min(...ys), hi = Math.max(...ys), W = 84, H = 26;
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${((i / (pts.length - 1)) * W).toFixed(1)},${(H - 3 - ((p.price - lo) / Math.max(1, hi - lo)) * (H - 6)).toFixed(1)}`).join(' ');
+  return <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true"><path d={d} fill="none" stroke={ys[ys.length - 1] <= ys[0] ? '#34D399' : '#F87171'} strokeWidth="1.6" /></svg>;
+}
+
+export function WatchList({ settings, bare = false }) {
+  const st = useWatchState();
+  const [busyId, setBusyId] = useState(null);
+  if (!st.watches.length) return null;
+  const liveCount = st.watches.filter((w) => !w.demo && !w.done).reduce((n, w) => n + Math.round((30 * 24 * 3600e3) / (FARE_FREQ[w.freq] || FARE_FREQ.daily)), 0);
+  return (
+    <div className={bare ? 'tbox !p-0 overflow-hidden' : 'card overflow-hidden'}>
+      <div className={`card-h ${bare ? 'hidden' : ''}`}><Bell size={13} className="text-cyan" />Price watches<span className="flex-1" />{liveCount > 0 && <span className="normal-case tracking-normal font-medium text-tx3">≈{liveCount} searches / month</span>}</div>
+      {st.watches.map((w) => {
+        const diff = w.last && w.baseline ? w.last - w.baseline : 0;
+        return (
+          <div key={w.id} className="px-4 py-3 border-b border-line last:border-0">
+            <div className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="font-mono font-semibold text-[13.5px] truncate">{w.label}</div>
+                <div className="text-[12px] text-tx2 mt-0.5 flex items-center gap-1.5">
+                  <span className="font-mono text-tx font-semibold">{w.last ? fmtMoney(w.last) : '—'}</span>
+                  {diff !== 0 && <span className={`flex items-center gap-0.5 font-mono ${diff < 0 ? 'text-mint' : 'text-coral'}`}>{diff < 0 ? <TrendingDown size={12} /> : <TrendingUp size={12} />}{fmtMoney(Math.abs(diff))}</span>}
+                  {w.demo && <span className="text-tx3">· demo</span>}{w.done && <span className="text-tx3">· ended</span>}
+                </div>
+              </div>
+              <Spark pts={w.history || []} />
+            </div>
+            <div className="flex items-center gap-2 mt-2">
+              <select value={w.freq} onChange={(e) => setWatchFreq(w.id, e.target.value)} className="bg-panel2 border border-line2 rounded-md text-[12px] px-2 py-1.5" aria-label="How often to check" disabled={w.demo}>
+                <option value="daily">Daily</option><option value="2d">Every 2 days</option><option value="weekly">Weekly</option>
+              </select>
+              <span className="flex-1 text-[11px] text-tx3 truncate">{w.note || (w.nextCheck ? `Next check ${new Date(w.nextCheck).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : '')}</span>
+              <button className="text-tx3 hover:text-cyan p-1" disabled={busyId === w.id} onClick={async () => { setBusyId(w.id); await checkWatch(settings, w, { force: true }); setBusyId(null); }} aria-label={`Check ${w.label} now`}>{busyId === w.id ? <Spinner size={13} /> : <RefreshCw size={14} />}</button>
+              <button className="text-tx3 hover:text-coral p-1" onClick={() => unwatch(w.id)} aria-label={`Stop watching ${w.label}`}><Trash2 size={14} /></button>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

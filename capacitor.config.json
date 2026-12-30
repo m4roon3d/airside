@@ -3,8 +3,24 @@
   "appName": "airside",
   "webDir": "dist",
   "backgroundColor": "#0B0F19",
-  "android": { "backgroundColor": "#0B0F19" },
+  "android": {
+    "backgroundColor": "#0B0F19"
+  },
   "plugins": {
-    "CapacitorHttp": { "enabled": true }
+    "CapacitorHttp": {
+      "enabled": true
+    },
+    "BackgroundRunner": {
+      "label": "io.github.m4roon3d.airside.alerts",
+      "src": "runners/background.js",
+      "event": "check",
+      "repeat": true,
+      "interval": 15,
+      "autoStart": true
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_airside",
+      "iconColor": "#22D3EE"
+    }
   }
 }

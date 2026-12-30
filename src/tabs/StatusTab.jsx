@@ -1,5 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Search, CalendarDays, Sparkles, Mail, RotateCcw, Check, Minus, Info } from 'lucide-react';
+import { Search, CalendarDays, Sparkles, Mail, RotateCcw, Check, Minus, Info, Bell, BellRing } from 'lucide-react';
+import InboundCard from '../components/InboundCard.jsx';
+import { useWatchState } from '../lib/watchstore.js';
+import { follow, unfollow, followId } from '../lib/alerts.js';
+import { notifPermission, requestNotif } from '../lib/notify.js';
 import { PlaneIcon, Spinner, CopyButton } from '../components/ui.jsx';
 import { getStatus, DEMO_SUGGESTIONS } from '../lib/status.js';
 import { assess, draftEmail, RULE_SOURCES } from '../lib/rules.js';
@@ -25,7 +29,7 @@ export default function StatusTab({ settings, request, onOpenSettings }) {
     setLoading(true); setErr('');
     try {
       const r = await getStatus(settings, query, d, h);
-      setRes(r); setRecent(pushRecent('flights', r.flight.flightLabel));
+      setRes({ ...r, date: d }); setRecent(pushRecent('flights', r.flight.flightLabel));
     } catch (e) { setErr(e.message); setRes(null); }
     setLoading(false);
   };
@@ -74,7 +78,7 @@ function Result({ res, settings }) {
 
   return (
     <div className="grid grid-cols-1 gap-4 items-start lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-      <div className="card p-4 sm:p-5">
+      <div className="card p-4 sm:p-5 lg:col-start-1 lg:row-start-1">
         <div className="flex items-center gap-3 mb-4">
           <div className="w-10 h-10 rounded-[10px] grid place-items-center font-mono font-bold text-[12px] text-white shrink-0" style={{ background: f.airlineColor || '#334155' }}>{f.airlineIata}</div>
           <div className="min-w-0"><div className="font-semibold truncate">{f.airlineName} · {f.flightLabel}</div><div className="text-xs text-tx2 truncate">{[f.aircraft, dateTxt].filter(Boolean).join(' · ')}</div></div>
@@ -103,11 +107,38 @@ function Result({ res, settings }) {
             <div className="trow"><span>{f.arr.actual ? 'Actual' : 'Estimated'}</span><T d={f.arr.actual || f.arr.est} tz={f.arr.tz} cls={f.arrDelayMin >= 15 ? '!text-amber' : '!text-mint'} /></div>
           </div>
         </div>
+        <FollowButton f={f} date={res.date} settings={settings} demo={!!res.demo} />
         <div className="font-mono text-[11px] text-tx3 mt-3">
           {res.demo ? 'Demo data · add a flight status key in Settings for live times' : `${f.provider} · ${res.cachedAt && Date.now() - res.cachedAt > 5000 ? `cached ${Math.round((Date.now() - res.cachedAt) / 60000)} min ago` : 'just fetched'} · refreshes after 10 min`}
         </div>
       </div>
-      <Copilot f={f} settings={settings} />
+      <div className="lg:col-start-1 lg:row-start-2"><InboundCard f={f} date={res.date} settings={settings} /></div>
+      <div className="lg:col-start-2 lg:row-start-1 lg:row-span-2"><Copilot f={f} settings={settings} /></div>
+    </div>
+  );
+}
+
+function FollowButton({ f, date, settings, demo }) {
+  const st = useWatchState();
+  const id = followId(f.flightLabel, date);
+  const item = st.follows.find((x) => x.id === id && !x.done);
+  const [msg, setMsg] = useState('');
+  const over = f.arr.actual || /cancel/i.test(f.status);
+  const toggle = async () => {
+    if (item) { unfollow(id); setMsg(''); return; }
+    const it = follow(settings, f, date, demo);
+    let p = await notifPermission();
+    if (p === 'prompt') p = await requestNotif();
+    setMsg(p === 'granted' ? '' : p === 'denied' ? 'Notifications are blocked, so alerts show inside airside only.' : '');
+    if (!demo && it.cost) setMsg((m) => m || `Uses about ${it.cost} status lookups until it lands.`);
+  };
+  if (over && !item) return null;
+  return (
+    <div className="mt-4">
+      <button className={`btn w-full ${item ? 'border-cyan/50 text-cyan bg-cyan/[.06]' : ''}`} onClick={toggle} aria-pressed={!!item}>
+        {item ? <BellRing size={15} /> : <Bell size={15} />}{item ? `Following ${f.flightLabel} · tap to stop` : `Follow ${f.flightLabel} for alerts`}
+      </button>
+      <p className="text-[11.5px] text-tx3 mt-1.5 leading-relaxed">{msg || (item ? (demo ? 'Demo alerts arrive every couple of minutes while airside is open.' : 'Alerts for delays, gate changes, boarding and landing.') : 'Delays, gate changes, boarding and landing, on your phone.')}</p>
     </div>
   );
 }

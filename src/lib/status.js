@@ -3,6 +3,8 @@ import { airlineByIata, parseFlightNo } from './airlines.js';
 import { distanceKm, zonedToDate } from './geo.js';
 import { cacheGet, cacheSet } from './storage.js';
 import { isNative } from './platform.js';
+import { countCall } from './watchstore.js';
+import { STATUS_MAP } from './watchcore.js';
 
 const TTL = 10 * 60 * 1000;
 
@@ -82,6 +84,7 @@ const toDate = (s) => (s ? new Date(String(s).replace(' ', 'T').replace(/Z?$/, '
 async function aerodatabox(key, fn, date) {
   const url = `https://aerodatabox.p.rapidapi.com/flights/number/${encodeURIComponent(fn.iata + fn.number)}/${date}?withAircraftImage=false&withLocation=false&dateLocalRole=Departure`;
   const res = await fetch(url, { headers: { 'X-RapidAPI-Key': key, 'X-RapidAPI-Host': 'aerodatabox.p.rapidapi.com' } });
+  countCall('aerodatabox');
   if (res.status === 204 || res.status === 404) throw new Error(`No flight ${fn.label} found on ${date}.`);
   if (res.status === 401 || res.status === 403) throw new Error('AeroDataBox refused the key. Check it in Settings, and that you subscribed to AeroDataBox on RapidAPI.');
   if (res.status === 429) throw new Error('AeroDataBox rate limit reached. Try again in a minute.');
@@ -95,7 +98,7 @@ async function aerodatabox(key, fn, date) {
     const sched = toDate(s.scheduledTime?.utc), rev = toDate(s.revisedTime?.utc), runway = toDate(s.runwayTime?.utc);
     return { ...base, terminal: s.terminal || '', gate: s.gate || '', belt: s.baggageBelt || '', sched, est: rev || sched, actual: runway };
   };
-  const statusMap = { Expected: 'Scheduled', EnRoute: 'In air', Departed: 'In air', Approaching: 'In air', Landed: 'Landed', Arrived: 'Landed', Canceled: 'Cancelled', CanceledUncertain: 'Cancelled', Delayed: 'Delayed', Boarding: 'Boarding', GateClosed: 'Gate closed', CheckIn: 'Check-in', Diverted: 'Diverted', Unknown: 'Unknown' };
+  const statusMap = STATUS_MAP;
   const al = airlineByIata(x.airline?.iata || fn.iata);
   return norm({
     provider: 'AeroDataBox', flightLabel: fn.label, airlineIata: x.airline?.iata || fn.iata, airlineName: x.airline?.name || al?.name, airlineColor: al?.color,
@@ -109,7 +112,7 @@ async function aviationstack(key, fn, date) {
   // In the Android app plain http is allowed for this one host, so the free plan works there.
   const url = `${isNative() ? 'http' : 'https'}://api.aviationstack.com/v1/flights?access_key=${encodeURIComponent(key)}&flight_iata=${encodeURIComponent(fn.iata + fn.number)}`;
   let res;
-  try { res = await fetch(url); } catch { throw new Error('AviationStack could not be reached over https. Its free plan only allows http, which browsers block here. Use AeroDataBox or a paid AviationStack plan.'); }
+  try { res = await fetch(url); countCall('aviationstack'); } catch { throw new Error('AviationStack could not be reached over https. Its free plan only allows http, which browsers block here. Use AeroDataBox or a paid AviationStack plan.'); }
   const data = await res.json();
   if (data.error) throw new Error(data.error.code === 'https_access_restricted' ? 'Your AviationStack plan does not allow https, so browsers block it. Use AeroDataBox or upgrade the plan.' : data.error.message || 'AviationStack error');
   const list = data.data || [];

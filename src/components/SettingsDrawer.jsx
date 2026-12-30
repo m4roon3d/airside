@@ -93,6 +93,12 @@ export default function SettingsDrawer({ settings, onChange, onClose }) {
               <option value="aviationstack">AviationStack</option>
             </select></label>
             <Secret value={s[statusKey]} onChange={set(statusKey)} placeholder={s.statusProvider === 'aviationstack' ? 'AviationStack access key' : 'RapidAPI key for AeroDataBox'} />
+            {s.statusProvider === 'aerodatabox' && (
+              <div className="field"><span className="lbl shrink-0">Monthly lookups</span>
+                <input type="number" inputMode="numeric" min="10" max="5000" step="10" value={s.adbBudget} onChange={(e) => set('adbBudget')(Math.max(10, Math.min(5000, +e.target.value || 150)))} className="font-mono" aria-label="AeroDataBox lookups a month for automatic checks" />
+              </div>
+            )}
+            {s.statusProvider === 'aerodatabox' && <div className="note">Followed-flight alerts stop checking on their own once this many lookups have been used in a month. 150 suits the free Basic plan; raise it if you pay for more.</div>}
             {s.statusProvider === 'aviationstack'
               ? <Guide free="100 / MONTH" steps={[
                   <>Sign up for the free plan at <A href="https://aviationstack.com/signup">aviationstack.com</A>.</>,

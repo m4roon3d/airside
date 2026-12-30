@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Globe2, Map as MapIcon, RefreshCw, Search, X, PlaneTakeoff, AlertTriangle } from 'lucide-react';
+import { Globe2, Map as MapIcon, RefreshCw, Search, X, PlaneTakeoff, AlertTriangle, LocateFixed } from 'lucide-react';
 import WorldMap2D from '../components/WorldMap2D.jsx';
 import Globe3D from '../components/Globe3D.jsx';
 import { PlaneIcon, Spinner } from '../components/ui.jsx';
@@ -11,7 +11,7 @@ import { cardinal, distanceKm } from '../lib/geo.js';
 const POLL_MS = 30000;
 const MIN_LIVE_GAP = 10000;
 
-export default function RadarTab({ settings, active, onOpenStatus, onInfo, onOpenSettings }) {
+export default function RadarTab({ settings, active, onOpenStatus, onInfo, onOpenSettings, onOverhead }) {
   const [mode, setMode] = useState(() => localStorage.getItem('airside.radarMode') || (matchMedia('(min-width: 768px)').matches ? '3d' : '2d'));
   const [bbox, setBbox] = useState(null);
   const [data, setData] = useState({ aircraft: [], source: '', demo: true, errors: [], at: 0 });
@@ -86,6 +86,7 @@ export default function RadarTab({ settings, active, onOpenStatus, onInfo, onOpe
           <button aria-pressed={mode === '3d'} onClick={() => setMode('3d')}><Globe2 size={14} />3D Globe</button>
           <button aria-pressed={mode === '2d'} onClick={() => setMode('2d')}><MapIcon size={14} />2D Map</button>
         </div>
+        {onOverhead && <button onClick={onOverhead} className="glass flex items-center gap-2 px-3 h-9 text-[12.5px] font-semibold text-cyan hover:border-cyan/50"><LocateFixed size={15} />What's overhead?</button>}
         <form onSubmit={find} className="glass p-1 w-[min(260px,calc(100vw-24px))] hidden sm:block">
           <div className="flex items-center gap-2 px-2.5 h-9">
             <Search size={16} className="text-tx3 shrink-0" />

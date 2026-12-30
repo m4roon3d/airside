@@ -7,7 +7,7 @@ export const DEFAULTS = {
   statusProvider: 'aerodatabox', aerodataboxKey: '', aviationstackKey: '',
   serpapiKey: '', proxyUrl: '',
   geminiKey: '', geminiModel: 'gemini-flash-latest',
-  autoRefresh: true, units: 'aviation',
+  autoRefresh: true, units: 'aviation', adbBudget: 150,
 };
 
 export function loadSettings() {

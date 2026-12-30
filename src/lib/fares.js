@@ -2,6 +2,9 @@ import { AIRPORTS, BY_IATA, CITY_CODES, findAirport } from './airports.js';
 import { distanceKm, tzOffsetMin } from './geo.js';
 import { gemini } from './gemini.js';
 import { isNative } from './platform.js';
+import { serpUrl } from './watchcore.js';
+import { cacheGet, cacheSet } from './storage.js';
+import { countCall } from './watchstore.js';
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -221,22 +224,28 @@ export function applyFilters(q, opts) {
   return out.sort((a, b) => (!!a.filteredOut - !!b.filteredOut) || (a.tag === 'Best balance' ? -1 : b.tag === 'Best balance' ? 1 : a.price - b.price));
 }
 
-// Live fares through SerpApi's Google Flights engine. SerpApi blocks browser calls (no CORS), so this needs a proxy.
-export async function serpFares(settings, q) {
-  const params = new URLSearchParams({
-    engine: 'google_flights', departure_id: q.origin.airports.join(','), arrival_id: q.dest.airports.join(','),
-    outbound_date: searchDate(q), type: '2', currency: 'INR', hl: 'en', gl: 'in', adults: String(q.adults || 1),
-    travel_class: String({ economy: 1, premium_economy: 2, business: 3, first: 4 }[q.cabin || 'economy']),
-    stops: String(q.maxStops === 0 ? 1 : q.maxStops === 1 ? 2 : q.maxStops === 2 ? 3 : 0), api_key: settings.serpapiKey,
-  });
-  const target = `https://serpapi.com/search.json?${params}`;
+// Live fares through SerpApi's Google Flights engine. SerpApi blocks browser calls (no CORS), so the website needs a proxy.
+// Each search uses one of the free plan's 250 a month, so answers are kept for 6 hours.
+export const canLiveFares = (settings) => !!settings.serpapiKey && (isNative() || !!(settings.proxyUrl || '').trim());
+export async function serpRaw(settings, q, { useCache = true } = {}) {
+  const target = serpUrl(q, settings.serpapiKey);
+  const ck = `serp:${target.replace(/&api_key=[^&]*/, '')}`;
+  const hit = useCache ? cacheGet(ck) : null;
+  if (hit) return hit.value;
   const p = isNative() ? '' : (settings.proxyUrl || '').trim(); // the Android app calls SerpApi directly
   const url = p ? (p.includes('{url}') ? p.replace('{url}', encodeURIComponent(target)) : p + encodeURIComponent(target)) : target;
   let res;
   try { res = await fetch(url); } catch { throw new Error(isNative() ? 'SerpApi could not be reached. Check your connection.' : p ? 'The proxy could not be reached.' : 'SerpApi blocks requests from web pages (no CORS). Add a proxy URL in Settings, or use the Android app.'); }
+  countCall('serpapi');
   if (!res.ok) throw new Error(`SerpApi error ${res.status}`);
   const data = await res.json();
   if (data.error) throw new Error(data.error);
+  const slim = { best_flights: data.best_flights || [], other_flights: data.other_flights || [] };
+  cacheSet(ck, slim, 6 * 3600e3);
+  return slim;
+}
+export async function serpFares(settings, q) {
+  const data = await serpRaw(settings, q);
   const all = [...(data.best_flights || []), ...(data.other_flights || [])];
   return all.slice(0, 12).map((it) => ({
     carrier: it.flights?.[0]?.flight_number?.split(' ')[0] || '', carrierName: it.flights?.[0]?.airline,
