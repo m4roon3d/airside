@@ -62,7 +62,7 @@ Open the gear icon → **Settings · API keys**. Each section has a **How to get
 
 | Feature | Service | Works from the browser? | Without it |
 | --- | --- | --- | --- |
-| Live positions | [OpenSky Network](https://opensky-network.org/) (anonymous, or OAuth2 client ID and secret) | Anonymous REST calls are made directly. OpenSky's OAuth token server may refuse browser requests (CORS); airside then carries on anonymously. Anonymous access is 400 credits a day. | Falls back to ADSB.lol, then demo traffic |
+| Live positions | [OpenSky Network](https://opensky-network.org/) (anonymous, or OAuth2 client ID and secret) | **Android app only** for now: OpenSky only allows its own website to read its data from a browser (checked Dec 2026), and its OAuth server refuses browsers too. Anonymous access is 400 credits a day. | Falls back to ADSB.lol, then demo traffic |
 | Live positions | [ADSB.lol](https://api.adsb.lol/docs) (no key) | **Android app only**: ADSB.lol doesn't send CORS headers, so browsers block it (checked Dec 2026). Searches up to 250 nm around the map centre | Demo traffic |
 | Flight status | [AeroDataBox on RapidAPI](https://rapidapi.com/aedbx-aedbx/api/aerodatabox) | Yes, over https with your RapidAPI key | Demo flights |
 | Flight status | [AviationStack](https://aviationstack.com/) | **Free plan is http-only**, which browsers block on https sites like GitHub Pages. Needs a paid plan. | Demo flights |
