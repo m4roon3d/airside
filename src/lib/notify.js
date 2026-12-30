@@ -1,13 +1,16 @@
 // Notifications on the web (Notification API, while airside is open) and in the Android app
 // (Capacitor Local Notifications), plus the bridge to the Android background runner.
 import { isNative } from './platform.js';
+import { LocalNotifications } from '@capacitor/local-notifications';
+import { BackgroundRunner } from '@capacitor/background-runner';
 
 export const RUNNER = 'io.github.m4roon3d.airside.alerts';
 const toastSubs = new Set();
 export const onToast = (f) => { toastSubs.add(f); return () => toastSubs.delete(f); };
 
-const ln = () => import('@capacitor/local-notifications').then((m) => m.LocalNotifications);
-const br = () => import('@capacitor/background-runner').then((m) => m.BackgroundRunner);
+// Plugin proxies are used directly. Returning one from a promise makes JavaScript call a native "then()" that doesn't exist.
+const ln = () => LocalNotifications;
+const br = () => BackgroundRunner;
 
 export function notifSupport() {
   if (isNative()) return 'native';
@@ -17,14 +20,14 @@ export function notifSupport() {
 /** 'granted' | 'denied' | 'prompt' | 'unsupported' */
 export async function notifPermission() {
   try {
-    if (isNative()) { const p = await (await ln()).checkPermissions(); return p.display === 'granted' ? 'granted' : p.display === 'denied' ? 'denied' : 'prompt'; }
+    if (isNative()) { const p = await ln().checkPermissions(); return p.display === 'granted' ? 'granted' : p.display === 'denied' ? 'denied' : 'prompt'; }
     if (typeof Notification === 'undefined') return 'unsupported';
     return Notification.permission === 'default' ? 'prompt' : Notification.permission;
   } catch { return 'unsupported'; }
 }
 export async function requestNotif() {
   try {
-    if (isNative()) { const p = await (await ln()).requestPermissions(); return p.display === 'granted' ? 'granted' : 'denied'; }
+    if (isNative()) { const p = await ln().requestPermissions(); return p.display === 'granted' ? 'granted' : 'denied'; }
     if (typeof Notification === 'undefined') return 'unsupported';
     const r = await Notification.requestPermission();
     return r === 'default' ? 'prompt' : r;
@@ -36,8 +39,9 @@ export async function notify({ id, title, body, tag }) {
   toastSubs.forEach((f) => f({ title, body, at: Date.now() }));
   try {
     if (isNative()) {
-      const L = await ln();
-      await L.schedule({ notifications: [{ id, title, body, largeBody: body, smallIcon: 'ic_stat_airside' }] });
+      const L = ln();
+      // isExactNotification false: otherwise Android 14+ sends you to the alarms settings page first
+      await L.schedule({ notifications: [{ id, title, body, largeBody: body, smallIcon: 'ic_stat_airside', isExactNotification: false }] });
       return;
     }
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
@@ -51,27 +55,27 @@ export async function notify({ id, title, body, tag }) {
 export async function scheduleAt({ id, title, body, at }) {
   if (!isNative()) return false;
   try {
-    const L = await ln();
+    const L = ln();
     await L.cancel({ notifications: [{ id }] }).catch(() => {});
     if (at <= Date.now() + 30000) return false;
-    await L.schedule({ notifications: [{ id, title, body, smallIcon: 'ic_stat_airside', schedule: { at: new Date(at), allowWhileIdle: true } }] });
+    await L.schedule({ notifications: [{ id, title, body, smallIcon: 'ic_stat_airside', isExactNotification: false, schedule: { at: new Date(at), allowWhileIdle: true } }] });
     return true;
   } catch { return false; }
 }
 export async function cancelScheduled(id) {
   if (!isNative()) return;
-  try { await (await ln()).cancel({ notifications: [{ id }] }); } catch { /* */ }
+  try { await ln().cancel({ notifications: [{ id }] }); } catch { /* */ }
 }
 
 /* ---------------- Android background runner ---------------- */
 export async function runnerSync(payload) {
   if (!isNative()) return false;
-  try { await (await br()).dispatchEvent({ label: RUNNER, event: 'sync', details: { state: JSON.stringify(payload) } }); return true; } catch { return false; }
+  try { await br().dispatchEvent({ label: RUNNER, event: 'sync', details: { state: JSON.stringify(payload) } }); return true; } catch { return false; }
 }
 export async function runnerPull() {
   if (!isNative()) return null;
   try {
-    const r = await (await br()).dispatchEvent({ label: RUNNER, event: 'pull', details: {} });
+    const r = await br().dispatchEvent({ label: RUNNER, event: 'pull', details: {} });
     const raw = r?.state ?? r;
     return typeof raw === 'string' ? JSON.parse(raw) : raw || null;
   } catch { return null; }
@@ -79,5 +83,5 @@ export async function runnerPull() {
 /** Sends a notification from the background runner itself, which proves the background path works. */
 export async function runnerTest() {
   if (!isNative()) return false;
-  try { await (await br()).dispatchEvent({ label: RUNNER, event: 'test', details: {} }); return true; } catch { return false; }
+  try { await br().dispatchEvent({ label: RUNNER, event: 'test', details: {} }); return true; } catch { return false; }
 }

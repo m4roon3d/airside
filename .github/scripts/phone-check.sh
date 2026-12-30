@@ -51,9 +51,9 @@ nav 972; shot 12-seat
 nav 108 8; shot 13-radar-again
 # Background checker: leave the app, list its scheduled job and run it once.
 adb shell input keyevent KEYCODE_HOME; sleep 8
-adb shell dumpsys jobscheduler | grep -E "JOB #.*$P" | head -10 > out/jobs.txt
+adb shell dumpsys jobscheduler $P | grep -E "JOB #|Service:|Requires" | head -10 > out/jobs.txt
 echo "--- airside jobs"; cat out/jobs.txt
-for id in $(grep -oE "JOB #u0a[0-9]+/[0-9]+" out/jobs.txt | sed -E 's#.*/##' | sort -u); do
+for id in $(grep -oE "JOB #u0a[0-9]+/[0-9]+" out/jobs.txt | sed -E 's#.*/##' | sort -u) 0; do
   adb shell cmd jobscheduler run -f $P "$id" || true
 done
 sleep 20
